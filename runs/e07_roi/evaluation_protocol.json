@@ -1,0 +1,39 @@
+{
+  "purpose": "Local aorta proxy generation evaluation only",
+  "official_scoring": false,
+  "reference_commit": "6fbfb0be4e749d7cdd09362030f7e244c160e5f5",
+  "cohorts": {
+    "val": {"cases": 40, "root": "data/train/训练验证/val"},
+    "test": {"cases": 200, "root": "data/test", "use_for_model_selection": false}
+  },
+  "reference_roi": {
+    "source": "Paired ground-truth CTA, one mask per case shared across candidates",
+    "model_input": false,
+    "manual_true_or_false_lumen_annotation": false,
+    "path_template": "runs/e07_roi/reference_masks/{split}/{case_id}/aorta.nii.gz",
+    "segmenter": {"name": "TotalSegmentator", "version": "2.11.0", "task": "total", "roi_subset": ["aorta"], "fast": true, "primary_task_id": 297, "crop_task_id": 298, "device": "gpu", "nr_thr_resamp": 1, "nr_thr_saving": 1},
+    "qc": "Pinned E07 build_aorta_reference_roi.py; every expected case remains in the audit and denominator"
+  },
+  "spatial_protocol": {
+    "input": "Actual sCTA restored to original NCCT shape and affine",
+    "orientation": "canonical RAS",
+    "grid": "Pinned E07 evaluate_g4_test200.evaluation_grid; NCCT-derived, approximately 2 mm isotropic with preserved axis extents",
+    "image_resampling": "linear",
+    "mask_resampling": "nearest-neighbor"
+  },
+  "metric_protocol": {
+    "implementation": "Pinned E07 metrics_chunked.py",
+    "hu_clip": [-1000, 3000],
+    "normalization_declared_in_e07": "(HU + 1000) / 4000",
+    "implemented_metric_intensity_domain": "clipped HU, without an offset or further scaling, per E07 metric code",
+    "mae_unit": "HU",
+    "psnr_data_range_hu": 4000,
+    "ssim_window_voxels": [7, 7, 7],
+    "ssim_centers": "ROI voxels with a full window; real image intensities in the 3-voxel halo",
+    "averaging": "arithmetic mean of case scores with equal case weights",
+    "monitoring": ["roi_mae_hu"],
+    "formal_validation_and_old_test": ["roi_mae_hu", "roi_psnr_db", "roi_ssim_local_3d"],
+    "validation_ranking": ["roi_mae_hu asc", "roi_psnr_db desc", "roi_ssim_local_3d desc"],
+    "supplement": "Evaluate whole volume once per cohort for the selected complete generation system"
+  }
+}

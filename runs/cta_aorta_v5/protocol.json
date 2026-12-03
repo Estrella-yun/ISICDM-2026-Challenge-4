@@ -1,0 +1,29 @@
+{
+  "recipe": "aorta-v5-residual-3d-2mm-v1",
+  "cohort_sizes": {"paired_train": 160, "validation": 40, "old_test": 200},
+  "generation_inputs": ["NCCT", "frozen V4 sCTA", "frozen V2 sCTA", "NCCT-only aorta prior"],
+  "prior": {"task": "total", "segmenter": "TotalSegmentator 2.11.0", "fast": true, "roi_subset": ["aorta"], "input": "NCCT only on approximately 2 mm E07 RAS grid", "taper_distance_mm": 12},
+  "training": {
+    "patch_shape_xyz": [32, 32, 40],
+    "patches_per_case_per_epoch": 12,
+    "max_epochs": 24,
+    "minimum_epochs": 10,
+    "early_stop_patience": 6,
+    "minimum_improvement_hu": 0.025,
+    "batch_size": 64,
+    "precision": "bf16",
+    "optimizer": "AdamW",
+    "initial_lr": 0.0007,
+    "loss": {"near_aorta_hu_mae_unit_hu": 250, "local_3d_ssim_window": [7, 7, 7], "local_3d_ssim_weight": 0.9, "axial_difference_weight": 0.15}
+  },
+  "model_selection": {
+    "epoch_and_residual_multiplier": "lowest Val40 monitor ROI MAE",
+    "residual_multipliers": [0.5, 1.0, 1.5],
+    "promote_v5": "native sCTA Val40 ROI MAE lower than V4 and ROI SSIM at least V4",
+    "evaluate_test_after_validation_freeze": true,
+    "test_influences_selection": false
+  },
+  "evaluation_protocol": "../e07_roi/evaluation_protocol.json",
+  "reference_masks": "Reuse the 240 CTA-derived E07 evaluation-only masks",
+  "submission_classification": "Frozen existing V4 classifier CSV"
+}
