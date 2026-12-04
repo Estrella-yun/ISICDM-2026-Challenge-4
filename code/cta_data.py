@@ -88,7 +88,9 @@ def discover_cases(root, seed):
 
 def load_volume(path):
     """Return intensities in axial slice order and the original NIfTI header."""
-    with igzip.open(path, "rb") as stream:
+    path = Path(path)
+    opener = igzip.open if path.name.lower().endswith(".gz") else open
+    with opener(path, "rb") as stream:
         header = nib.Nifti1Header.from_fileobj(stream)
         shape = header.get_data_shape()
         if len(shape) != 3 or any(d < 2 for d in shape):

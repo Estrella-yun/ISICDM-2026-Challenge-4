@@ -17,14 +17,12 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from aorta_v5_prior import COHORT_ROOTS, V4, V5, cohort, translated_affine
-from cta_data import LAS, SEED, load_volume, pair_cache
-from roi_e07_evaluate import (EVAL, all_predictions, canonical, native_data, reference_context,
-                              roi_mae_only, same_space, stat_token)
+from cta_data import SEED, load_volume, pair_cache
 from roi_e07_reference import CTA_SUFFIX, RUN as E07_RUN, cases
 from robust_cta import FORMAT, PRECISION
 from structure_cta import load_generator as load_v4
 from train_cta import DEVICE, load_checkpoint, load_generator, save_checkpoint, setup_cuda, synthesize_grid
-from validate_cta import reconstruct_native
+from validate_cta import native_hu_image, reconstruct_native
 
 V2 = V4.parent / "cta_improved_v2"
 PATCH = (32, 32, 40)
@@ -33,6 +31,8 @@ SCALES = (0.5, 1.0, 1.5)
 
 
 def held_out_inputs(split, key):
+    from roi_e07_evaluate import all_predictions
+
     directories = all_predictions(split)
     return [directories[version] / (key + CTA_SUFFIX) for version in ("v4", "v2")]
 
@@ -65,15 +65,18 @@ def patch_change(old, old_affine, correction, correction_affine, scale):
     return new
 
 
-def native_from_checkpoint(model, precision, fmt, original, header, compact):
-    synthetic = synthesize_grid(model, compact, precision, fmt, 96)
+def native_from_checkpoint(model, precision, fmt, original, header, compact, *,
+                           device=DEVICE, canonical=True, batch=96, native_batch=24):
+    synthetic = synthesize_grid(model, compact, precision, fmt, batch, device=device)
     image = np.empty(original.shape, dtype=np.int16)
-    for slab, _, predicted in reconstruct_native(original, compact, synthetic, header, 24):
+    for slab, _, predicted in reconstruct_native(original, compact, synthetic, header, native_batch):
         image[slab] = predicted.short().cpu().numpy()
-    affine = header.get_best_affine()
-    orientation = nib.orientations.ornt_transform(LAS, nib.orientations.io_orientation(affine))
-    return nib.as_closest_canonical(nib.Nifti1Image(
-        nib.orientations.apply_orientation(image.transpose(2, 1, 0), orientation), affine))
+    native = native_hu_image(image, header)
+    return nib.as_closest_canonical(native) if canonical else native
+
+
+def soft_prior(distance):
+    return np.clip(1 - distance / 6, 0, 1).astype(np.float32)
 
 
 def features(plain, base, auxiliary, soft):
@@ -82,6 +85,8 @@ def features(plain, base, auxiliary, soft):
 
 
 def make_cache(split, key, source, generators=None, pair=None):
+    from roi_e07_evaluate import EVAL, canonical, native_data, same_space, stat_token
+
     prior = V5 / "ncct_prior" / split / f"{key}.npz"
     dest = V5 / "patch_cache" / split / f"{key}.npz"
     held_out = None if split == "train" else held_out_inputs(split, key)
@@ -99,7 +104,7 @@ def make_cache(split, key, source, generators=None, pair=None):
         npz_write(dest, signature=signature, empty=True)
         return
     dist = ndimage.distance_transform_edt(~mask)
-    soft = np.clip(1 - dist / 6, 0, 1).astype(np.float32)
+    soft = soft_prior(dist)
     if split == "train":
         original, header = load_volume(source)
         compact = np.load(pair, mmap_mode="r")[0]
@@ -262,13 +267,15 @@ def loss_function(correction, goals):
 
 
 @torch.inference_mode()
-def correct(model, inputs):
-    image = torch.from_numpy(inputs[None]).to(DEVICE, memory_format=torch.channels_last_3d)
+def correct(model, inputs, *, device=DEVICE):
+    image = torch.from_numpy(inputs[None]).to(device, memory_format=torch.channels_last_3d)
     with torch.autocast("cuda", dtype=torch.bfloat16):
         return model(image)[0, 0].cpu().numpy()
 
 
 def val_reference():
+    from roi_e07_evaluate import EVAL, canonical, reference_context, roi_mae_only, stat_token
+
     previous = V4.parent / "e07_roi" / "evaluation/val/formal/case_cache/v4"
     for key, plain, target, _ in cases("val"):
         dest = V5 / "validation_monitor" / f"{key}.npz"
@@ -342,6 +349,8 @@ def monitor(model, projections):
 
 
 def train(args):
+    from roi_e07_evaluate import EVAL
+
     setup_cuda(SEED)
     data = PatchDataset(args.patches)
     val_reference()
@@ -437,6 +446,8 @@ def infer(split, destination, watch, limit):
 
 
 def infer_stream(split, destination, watch, tasks, model, gain, checkpoint, stream_id):
+    from roi_e07_evaluate import EVAL, native_data, stat_token
+
     done = 0
     while tasks:
         pending = []

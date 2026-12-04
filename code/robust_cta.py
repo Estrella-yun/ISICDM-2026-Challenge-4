@@ -54,8 +54,8 @@ class GeneratorBlend(nn.Module):
         return self.anchor(inputs).lerp(self.adapted(inputs), self.weight)
 
 
-def generator_model(weights):
-    model = SliceGenerator().to(DEVICE).eval()
+def generator_model(weights, *, device=DEVICE):
+    model = SliceGenerator().to(device).eval()
     model.load_state_dict(weights)
     return model
 

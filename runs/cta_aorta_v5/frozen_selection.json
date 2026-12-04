@@ -1,0 +1,23 @@
+{
+  "selected": "v5",
+  "cohort": "Val40",
+  "reference_commit": "6fbfb0be4e749d7cdd09362030f7e244c160e5f5",
+  "v4": {
+    "roi_mae_hu": 129.57002543898278,
+    "roi_psnr_db": 29.489899079987246,
+    "roi_ssim_local_3d": 0.6892104673668864,
+    "full_mae_hu": 64.68646777984281,
+    "full_psnr_db": 27.7084071323042,
+    "full_ssim_local_3d": 0.8213856434856158
+  },
+  "v5": {
+    "roi_mae_hu": 125.47386615930941,
+    "roi_psnr_db": 29.604369109772296,
+    "roi_ssim_local_3d": 0.7148093028498128
+  },
+  "rule": "V5 requires lower ROI MAE and at least V4 ROI SSIM on Val40",
+  "checkpoint": "runs/cta_aorta_v5/refiner_best.pt",
+  "checkpoint_sha256": "fa624f411eb47c52983eb9eaf50b50132289e39331c18c82e9c0247dd7712263",
+  "classifier": "V4 frozen official output",
+  "source_checkpoint_sha256": "6dcf64f4ec29178768681081f06d967f5b64deb302ca49d2b663ff77d8f5d28a"
+}

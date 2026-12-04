@@ -38,18 +38,22 @@ GENERATOR_MIXES = (0.0, 0.25, 0.5, 0.75, 1.0)
 RECALL_TARGET = 0.90
 
 
-def v3_generator(state):
+def v3_generator(state, *, device=DEVICE):
     fraction = state["v3_fraction"]
-    anchor = generator_model(state["anchor"]) if fraction < 1 else None
-    adapted = generator_model(state["adapted"]) if fraction > 0 else None
+    anchor = generator_model(state["anchor"], device=device) if fraction < 1 else None
+    adapted = generator_model(state["adapted"], device=device) if fraction > 0 else None
     return GeneratorBlend(anchor, adapted, fraction).eval()
 
 
 def load_generator(run):
-    state = load_checkpoint(run / "generator_blend.pt")
+    return load_generator_weight(run / "generator_blend.pt")
+
+
+def load_generator_weight(path, *, device=DEVICE):
+    state = load_checkpoint(path)
     fraction = state["fraction"]
-    anchor = v3_generator(state["previous"]) if fraction < 1 else None
-    adapted = generator_model(state["adapted"]) if fraction > 0 else None
+    anchor = v3_generator(state["previous"], device=device) if fraction < 1 else None
+    adapted = generator_model(state["adapted"], device=device) if fraction > 0 else None
     return GeneratorBlend(anchor, adapted, fraction).eval().requires_grad_(False)
 
 

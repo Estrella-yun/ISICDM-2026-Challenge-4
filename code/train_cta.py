@@ -25,16 +25,16 @@ DEVICE = torch.device("cuda:0")
 LOGGER = logging.getLogger(__name__)
 
 
-def setup_cuda(seed, report=None):
+def setup_cuda(seed, report=None, *, device=DEVICE):
     if not torch.cuda.is_available():
         raise RuntimeError("This experiment requires a CUDA-compatible GPU")
     torch.set_num_threads(2)
     torch.manual_seed(seed)
     np.random.seed(seed)
     torch.set_float32_matmul_precision("high")
-    gpu = torch.cuda.get_device_properties(DEVICE)
+    gpu = torch.cuda.get_device_properties(device)
     fraction = min(1.0, 80 * 1024**3 / gpu.total_memory)
-    torch.cuda.set_per_process_memory_fraction(fraction, DEVICE)
+    torch.cuda.set_per_process_memory_fraction(fraction, device)
     device_info = f"Accelerator: {gpu.name}, PyTorch {torch.__version__}, CUDA {torch.version.cuda}"
     if report is None:
         print(device_info, flush=True)
@@ -338,18 +338,22 @@ def train_generator(args, fit, tune):
 
 
 def load_generator(run):
-    state = load_checkpoint(run / "generator_best.pt")
+    return load_generator_weight(run / "generator_best.pt")
+
+
+def load_generator_weight(path, *, device=DEVICE):
+    state = load_checkpoint(path)
     fmt = torch.channels_last if state["config"]["channels_last"] else torch.contiguous_format
-    model = SliceGenerator().to(device=DEVICE, memory_format=fmt)
+    model = SliceGenerator().to(device=device, memory_format=fmt)
     model.load_state_dict(state["model"])
     return model.eval(), state["config"]["precision"], fmt
 
 
 @torch.inference_mode()
-def synthesize_grid(model, plain, precision, fmt, batch):
-    image = torch.tensor(np.asarray(plain), device=DEVICE, dtype=torch.float32).div_(HU_SCALE)
+def synthesize_grid(model, plain, precision, fmt, batch, *, device=DEVICE):
+    image = torch.tensor(np.asarray(plain), device=device, dtype=torch.float32).div_(HU_SCALE)
     outputs = []
-    for centers in torch.arange(len(image), device=DEVICE).split(batch):
+    for centers in torch.arange(len(image), device=device).split(batch):
         neighbors = image[slice_context(centers, len(image))].contiguous(memory_format=fmt)
         with amp(precision):
             predicted = model(neighbors)[:, 0]
